@@ -1,7 +1,7 @@
 #include <SPI.h>
 
 /*
- * WIRING
+ *** WIRING ***
  * 
  * DHR-1000      Arduino Uno
  * CN502
@@ -17,15 +17,39 @@
  * 
  * (note that SI and SO is incorrectly referenced in the service manual, it is switched)
  * 
- */
-
-const uint8_t sckPin = 13;
-const uint8_t siPin = 11;
-const uint8_t csPin = 10;
-const uint8_t soPin = 12;
-const uint8_t resetPin = 8;
-
-/*
+ * 
+ *** SERIAL INTERFACE (115200 baud) ***
+ *
+ * KEY AND KNOB CHANGES (Arduino sends) 
+ * 
+ * KEYNAME [DOWN|UP]
+ * e.g. "PLAYER DOWN", "PLAYER UP"
+ *
+ * TURNING KNOBS [0-255]
+ * e.g. "REC_LEVEL 127"
+ * 
+ * DIRECTIONAL KNOBS [-5|-4|-3|-2|-1|0|+1|+2|+3|+4|+5]
+ * e.g. "JOG +3", "JOG -1", "JOG 0", "SHUTTLE +5"
+ * 
+ * SLIDE SWITCHES [0-6]
+ * e.g. "COMMAND MODE 0", "MONITOR 1"
+ * 
+ * (note that the two command mode switches are logically combined to one command mode value by the uC)
+ *
+ *
+ * LED SERIAL COMMAND (Arduino receives)
+ *
+ * LEDNAME [ON|OFF]
+ * e.g. "JOG_PLAY ON", "VIDEO OFF"
+ *
+ * (note there is no LED under the JOG_STOP button)
+ * 
+ *
+ *** SPI ***
+ * 
+ * Command / responses are always 8 bytes. SPI mode 3.
+ * 500'000 HZ, but slower and higher might also work.
+ * 
  * REQUEST MESSAGE FORMAT
  * 
  * | controls leds (bit based)
@@ -54,7 +78,7 @@ const uint8_t resetPin = 8;
  * |     |
  * |     |     | jog (left nibble = direction [0|8], right nibble = value [0-3])
  * |     |     |
- * |     |     |     | sliders
+ * |     |     |     | slide switches (0-6)
  * |     |     |     |
  * FF 7E 7C 82 80 00 A0 50
  *    |     |     |     | checksum
@@ -66,20 +90,25 @@ const uint8_t resetPin = 8;
  *    | rec level knob value (0-255)
  *    
  */
+
+const uint8_t sckPin = 13;
+const uint8_t siPin = 11;
+const uint8_t csPin = 10;
+const uint8_t soPin = 12;
+const uint8_t resetPin = 8;
+
+char ledCommandBuffer[16];
+uint8_t ledCommandBufferPointer = 0;
  
 uint8_t spiCommand[8] = {0};
 uint8_t spiResponse[8] = {0};
 uint8_t spiLastResponse[8] = {0};
-
-bool startupReportDone = false;
-
 SPISettings settings(500000, LSBFIRST, SPI_MODE3); 
 
 const uint8_t pollIntervalMillis = 10;
 uint32_t lastPollMillis = 0;
 
-char ledCommandBuffer[16];
-uint8_t ledCommandBufferPointer = 0;
+bool startupReportDone = false;
 
 const char* const keys[0x100] = {
   "JOG_STOP",       // 0x00
@@ -328,7 +357,7 @@ void setup() {
 
 void loop() {
   uint32_t currentMillis = millis();
-  if (currentMillis- lastPollMillis > pollIntervalMillis) {
+  if (currentMillis - lastPollMillis > pollIntervalMillis) {
     spiCommand[7] = calculateChecksum(spiCommand);
     doSpiTransaction();
     //serialPrintBuffer(spiResponse);
